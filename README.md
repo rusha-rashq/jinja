@@ -1,3 +1,5 @@
+> **HW3:** this branch fixes Jinja issue #2069. See [HW3_README.md](HW3_README.md).
+
 # Jinja
 
 Jinja is a fast, expressive, extensible templating engine. Special
