@@ -1,0 +1,15 @@
+=========================== short test summary info ============================
+FAILED tests/test_api.py::TestMeta::test_find_undeclared_variables_if_set_in_all_branches
+FAILED tests/test_api.py::TestMeta::test_find_undeclared_variables_if_else_set
+FAILED tests/test_api.py::TestMeta::test_find_undeclared_variables_if_branches[{% if c %}{% set x = 1 %}{% else %}{% set x = 2 %}{% endif %}{{ x }}-expected0]
+FAILED tests/test_api.py::TestMeta::test_find_undeclared_variables_if_branches[{% if c %}{% set x = 1 %}{% elif d %}{% set x = 2 %}{% else %}{% set x = 3 %}{% endif %}{{ x }}-expected1]
+FAILED tests/test_api.py::TestMeta::test_find_undeclared_variables_if_branches[source2-expected2]
+FAILED tests/test_api.py::TestMeta::test_find_undeclared_variables_if_branches[source9-expected9]
+FAILED tests/test_api.py::TestMeta::test_find_undeclared_variables_if_branches[source10-expected10]
+FAILED tests/test_api.py::TestMeta::test_find_undeclared_variables_if_branches[{% if c %}{% set x = 1 %}{{ x }}{% else %}{% set x = 2 %}{{ x }}{% endif %}-expected17]
+FAILED tests/test_api.py::TestMeta::test_find_undeclared_variables_if_branches[{% if c %}{% set x %}a{% endset %}{% else %}{% set x %}b{% endset %}{% endif %}{{ x }}-expected18]
+FAILED tests/test_api.py::TestMeta::test_find_undeclared_variables_if_branches[{% if c %}{% set a, b = 1, 2 %}{% else %}{% set a, b = 3, 4 %}{% endif %}{{ a }}{{ b }}-expected20]
+FAILED tests/test_api.py::TestMeta::test_find_undeclared_variables_if_branches[{% if c %}{% set a, b = 1, 2 %}{% else %}{% set a = 3 %}{% endif %}{{ a }}{{ b }}-expected21]
+FAILED tests/test_api.py::TestMeta::test_find_undeclared_variables_if_branches[{% for i in seq %}{% if i %}{% set x = 1 %}{% else %}{% set x = 2 %}{% endif %}{{ x }}{% endfor %}-expected22]
+FAILED tests/test_api.py::TestMeta::test_find_undeclared_variables_if_branches[source24-expected24]
+13 failed, 45 passed, 33 deselected in 0.13s

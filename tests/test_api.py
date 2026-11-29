@@ -205,6 +205,318 @@ class TestMeta:
         )
         assert meta.find_undeclared_variables(ast) == {"c", "d", "x"}
 
+    @pytest.mark.parametrize(
+        ("source", "expected"),
+        [
+            # stored on every path, so the name never comes from the context
+            (
+                "{% if c %}{% set x = 1 %}{% else %}{% set x = 2 %}{% endif %}{{ x }}",
+                {"c"},
+            ),
+            (
+                "{% if c %}{% set x = 1 %}{% elif d %}{% set x = 2 %}"
+                "{% else %}{% set x = 3 %}{% endif %}{{ x }}",
+                {"c", "d"},
+            ),
+            (
+                "{% if c %}{% set x = 1 %}{% elif d %}{% set x = 2 %}"
+                "{% elif e %}{% set x = 3 %}{% else %}{% set x = 4 %}{% endif %}"
+                "{{ x }}",
+                {"c", "d", "e"},
+            ),
+            # some path doesn't store, so the context value can be used
+            ("{% if c %}{% set x = 1 %}{% endif %}{{ x }}", {"c", "x"}),
+            (
+                "{% if c %}{% set x = 1 %}{% elif d %}{% set x = 2 %}{% endif %}"
+                "{{ x }}",
+                {"c", "d", "x"},
+            ),
+            (
+                "{% if c %}{% set x = 1 %}{% elif d %}{% else %}{% set x = 3 %}"
+                "{% endif %}{{ x }}",
+                {"c", "d", "x"},
+            ),
+            (
+                "{% if c %}{% set x = 1 %}{% elif d %}{% set x = 2 %}{% elif e %}"
+                "{% else %}{% set x = 4 %}{% endif %}{{ x }}",
+                {"c", "d", "e", "x"},
+            ),
+            (
+                "{% if c %}{% set x = 1 %}{% else %}{% endif %}{{ x }}",
+                {"c", "x"},
+            ),
+            (
+                "{% if c %}{% else %}{% set x = 2 %}{% endif %}{{ x }}",
+                {"c", "x"},
+            ),
+            # nested, inner chain complete in every outer branch
+            (
+                "{% if c %}{% if d %}{% set x = 1 %}{% else %}{% set x = 2 %}"
+                "{% endif %}{% else %}{% set x = 3 %}{% endif %}{{ x }}",
+                {"c", "d"},
+            ),
+            (
+                "{% if c %}{% if d %}{% set x = 1 %}{% else %}{% set x = 2 %}"
+                "{% endif %}{% else %}{% if e %}{% set x = 3 %}{% else %}"
+                "{% set x = 4 %}{% endif %}{% endif %}{{ x }}",
+                {"c", "d", "e"},
+            ),
+            # nested, inner chain missing a branch
+            (
+                "{% if c %}{% if d %}{% set x = 1 %}{% endif %}{% else %}"
+                "{% set x = 3 %}{% endif %}{{ x }}",
+                {"c", "d", "x"},
+            ),
+            (
+                "{% if c %}{% set x = 1 %}{% else %}{% if d %}{% set x = 2 %}"
+                "{% endif %}{% endif %}{{ x }}",
+                {"c", "d", "x"},
+            ),
+            # read before set in one branch needs the context value
+            (
+                "{% if c %}{{ x }}{% set x = 1 %}{% else %}{% set x = 2 %}"
+                "{% endif %}{{ x }}",
+                {"c", "x"},
+            ),
+            (
+                "{% if c %}{% set x = 1 %}{% elif d %}{{ x }}{% set x = 2 %}"
+                "{% else %}{% set x = 3 %}{% endif %}{{ x }}",
+                {"c", "d", "x"},
+            ),
+            (
+                "{% if c %}{% set x = 1 %}{% elif x == 5 %}{% set x = 2 %}"
+                "{% else %}{% set x = 3 %}{% endif %}{{ x }}",
+                {"c", "x"},
+            ),
+            (
+                "{% if x %}{% set x = 1 %}{% else %}{% set x = 2 %}{% endif %}",
+                {"x"},
+            ),
+            # reading after the set is fine
+            (
+                "{% if c %}{% set x = 1 %}{{ x }}{% else %}{% set x = 2 %}"
+                "{{ x }}{% endif %}",
+                {"c"},
+            ),
+            # block set
+            (
+                "{% if c %}{% set x %}a{% endset %}{% else %}{% set x %}b"
+                "{% endset %}{% endif %}{{ x }}",
+                {"c"},
+            ),
+            (
+                "{% if c %}{% set x %}a{% endset %}{% endif %}{{ x }}",
+                {"c", "x"},
+            ),
+            # tuple unpacking
+            (
+                "{% if c %}{% set a, b = 1, 2 %}{% else %}{% set a, b = 3, 4 %}"
+                "{% endif %}{{ a }}{{ b }}",
+                {"c"},
+            ),
+            (
+                "{% if c %}{% set a, b = 1, 2 %}{% else %}{% set a = 3 %}{% endif %}"
+                "{{ a }}{{ b }}",
+                {"c", "b"},
+            ),
+            # inside a for loop
+            (
+                "{% for i in seq %}{% if i %}{% set x = 1 %}{% else %}"
+                "{% set x = 2 %}{% endif %}{{ x }}{% endfor %}",
+                {"seq"},
+            ),
+            (
+                "{% for i in seq %}{% if i %}{% set x = 1 %}{% endif %}{{ x }}"
+                "{% endfor %}",
+                {"seq", "x"},
+            ),
+            # inside a macro
+            (
+                "{% macro m(a) %}{% if a %}{% set x = 1 %}{% else %}{% set x = 2 %}"
+                "{% endif %}{{ x }}{% endmacro %}{{ m(c) }}",
+                {"c"},
+            ),
+            (
+                "{% macro m(a) %}{% if a %}{% set x = 1 %}{% endif %}{{ x }}"
+                "{% endmacro %}{{ m(c) }}",
+                {"c", "x"},
+            ),
+            # name already defined by an outer scope or earlier in the frame
+            (
+                "{% set x = 0 %}{% for i in seq %}{% if i %}{% set x = 1 %}"
+                "{% else %}{% set x = 2 %}{% endif %}{{ x }}{% endfor %}",
+                {"seq"},
+            ),
+            (
+                "{% set x = 0 %}{% for i in seq %}{% if i %}{% set x = 1 %}"
+                "{% endif %}{{ x }}{% endfor %}",
+                {"seq"},
+            ),
+            (
+                "{% set x = 0 %}{% if c %}{% set x = 1 %}{% endif %}{{ x }}",
+                {"c"},
+            ),
+        ],
+    )
+    def test_find_undeclared_variables_if_branches(self, env, source, expected):
+        assert meta.find_undeclared_variables(env.parse(source)) == expected
+
+    @pytest.mark.parametrize(
+        ("source", "context", "expected"),
+        [
+            # the branch that runs decides the value
+            (
+                "{% if c %}{% set x = 1 %}{% elif d %}{% set x = 2 %}"
+                "{% else %}{% set x = 3 %}{% endif %}{{ x }}",
+                {"c": 0, "d": 0, "x": "ctx"},
+                "3",
+            ),
+            (
+                "{% if c %}{% set x = 1 %}{% elif d %}{% set x = 2 %}"
+                "{% else %}{% set x = 3 %}{% endif %}{{ x }}",
+                {"c": 0, "d": 1, "x": "ctx"},
+                "2",
+            ),
+            (
+                "{% if c %}{% set x = 1 %}{% elif d %}{% set x = 2 %}"
+                "{% else %}{% set x = 3 %}{% endif %}{{ x }}",
+                {"c": 1, "x": "ctx"},
+                "1",
+            ),
+            (
+                "{% if c %}{% set x = 1 %}{% else %}{% set x = 2 %}{% endif %}{{ x }}",
+                {"c": 0, "x": "ctx"},
+                "2",
+            ),
+            # no branch runs, so the context value is kept
+            (
+                "{% if c %}{% set x = 1 %}{% endif %}{{ x }}",
+                {"c": 0, "x": "ctx"},
+                "ctx",
+            ),
+            ("{% if c %}{% set x = 1 %}{% endif %}{{ x }}", {"c": 0}, ""),
+            (
+                "{% if c %}{% set x = 1 %}{% elif d %}{% else %}{% set x = 3 %}"
+                "{% endif %}{{ x }}",
+                {"c": 0, "d": 1, "x": "ctx"},
+                "ctx",
+            ),
+            (
+                "{% if c %}{% set x = 1 %}{% elif d %}{% else %}{% set x = 3 %}"
+                "{% endif %}{{ x }}",
+                {"c": 0, "d": 0, "x": "ctx"},
+                "3",
+            ),
+            (
+                "{% if c %}{% set x = 1 %}{% else %}{% endif %}{{ x }}",
+                {"c": 0, "x": "ctx"},
+                "ctx",
+            ),
+            # nested
+            (
+                "{% if c %}{% if d %}{% set x = 1 %}{% else %}{% set x = 2 %}"
+                "{% endif %}{% else %}{% set x = 3 %}{% endif %}{{ x }}",
+                {"c": 1, "d": 0, "x": "ctx"},
+                "2",
+            ),
+            (
+                "{% if c %}{% if d %}{% set x = 1 %}{% endif %}{% else %}"
+                "{% set x = 3 %}{% endif %}{{ x }}",
+                {"c": 1, "d": 0, "x": "ctx"},
+                "ctx",
+            ),
+            # read before set
+            (
+                "{% if c %}{{ x }}{% set x = 1 %}{% else %}{% set x = 2 %}"
+                "{% endif %}{{ x }}",
+                {"c": 1, "x": "ctx"},
+                "ctx1",
+            ),
+            (
+                "{% if c %}{{ x }}{% set x = 1 %}{% else %}{% set x = 2 %}"
+                "{% endif %}{{ x }}",
+                {"c": 0, "x": "ctx"},
+                "2",
+            ),
+            (
+                "{% if True %}{{ a.b }}{% set a = 1 %}{% elif False %}"
+                "{% set a = 2 %}{% else %}{% set a = 3 %}{% endif %}{{ a }}",
+                {"a": {"b": 0}},
+                "01",
+            ),
+            (
+                "{% if c %}{% set x = 1 %}{% elif x == 5 %}{% set x = 2 %}"
+                "{% else %}{% set x = 3 %}{% endif %}{{ x }}",
+                {"c": 0, "x": 5},
+                "2",
+            ),
+            (
+                "{% if c %}{% set x = 1 %}{% elif x == 5 %}{% set x = 2 %}"
+                "{% else %}{% set x = 3 %}{% endif %}{{ x }}",
+                {"c": 0, "x": 7},
+                "3",
+            ),
+            # block set and tuple unpacking
+            (
+                "{% if c %}{% set x %}a{% endset %}{% else %}{% set x %}b"
+                "{% endset %}{% endif %}{{ x }}",
+                {"c": 0},
+                "b",
+            ),
+            (
+                "{% if c %}{% set a, b = 1, 2 %}{% else %}{% set a, b = 3, 4 %}"
+                "{% endif %}{{ a }}{{ b }}",
+                {"c": 0},
+                "34",
+            ),
+            (
+                "{% if c %}{% set a, b = 1, 2 %}{% else %}{% set a = 3 %}{% endif %}"
+                "{{ a }}{{ b }}",
+                {"c": 0, "b": "ctx"},
+                "3ctx",
+            ),
+            # for loop, macro, and alias of an outer name
+            (
+                "{% for i in seq %}{% if i %}{% set x = 1 %}{% else %}"
+                "{% set x = 2 %}{% endif %}{{ x }}{% endfor %}",
+                {"seq": [0, 1, 0], "x": "ctx"},
+                "212",
+            ),
+            (
+                "{% for i in seq %}{% if i %}{% set x = 1 %}{% endif %}{{ x }}"
+                "{% endfor %}",
+                {"seq": [0, 1], "x": "ctx"},
+                "ctx1",
+            ),
+            (
+                "{% macro m(a) %}{% if a %}{% set x = 1 %}{% else %}{% set x = 2 %}"
+                "{% endif %}{{ x }}{% endmacro %}{{ m(c) }}",
+                {"c": 0, "x": "ctx"},
+                "2",
+            ),
+            (
+                "{% macro m(a) %}{% if a %}{% set x = 1 %}{% endif %}{{ x }}"
+                "{% endmacro %}{{ m(c) }}",
+                {"c": 0, "x": "ctx"},
+                "ctx",
+            ),
+            (
+                "{% set x = 0 %}{% for i in seq %}{% if i %}{% set x = 1 %}"
+                "{% endif %}{{ x }}{% endfor %}",
+                {"seq": [1, 0]},
+                "10",
+            ),
+            (
+                "{% set x = 0 %}{% for i in seq %}{% if i %}{% set x = 1 %}"
+                "{% else %}{% set x = 2 %}{% endif %}{{ x }}{% endfor %}",
+                {"seq": [1, 0]},
+                "12",
+            ),
+        ],
+    )
+    def test_if_branch_set_render(self, env, source, context, expected):
+        assert env.from_string(source).render(context) == expected
+
     def test_find_refererenced_templates(self, env):
         ast = env.parse('{% extends "layout.html" %}{% include helper %}')
         i = meta.find_referenced_templates(ast)
