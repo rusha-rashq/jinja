@@ -137,6 +137,14 @@ class Symbols:
             target = self.find_ref(name)
             assert target is not None, "should not happen"
 
+            # If every branch stores the name without loading it first,
+            # the value always comes from the branch, not the context.
+            if all(
+                name in branch.stores and branch.loads[target][0] != VAR_LOAD_RESOLVE
+                for branch in branch_symbols
+            ):
+                continue
+
             if self.parent is not None:
                 outer_target = self.parent.find_ref(name)
                 if outer_target is not None:
@@ -263,9 +271,9 @@ class FrameSymbolVisitor(NodeVisitor):
             return rv
 
         body_symbols = inner_visit(node.body)
-        elif_symbols = inner_visit(node.elif_)
+        elif_symbols = [inner_visit([x.test, *x.body]) for x in node.elif_]
         else_symbols = inner_visit(node.else_ or ())
-        self.symbols.branch_update([body_symbols, elif_symbols, else_symbols])
+        self.symbols.branch_update([body_symbols, *elif_symbols, else_symbols])
 
     def visit_Macro(self, node: nodes.Macro, **kwargs: t.Any) -> None:
         self.symbols.store(node.name)
