@@ -179,6 +179,32 @@ class TestMeta:
         x = meta.find_undeclared_variables(ast)
         assert x == {"foo"}
 
+    def test_find_undeclared_variables_if_set_in_all_branches(self, env):
+        # https://github.com/pallets/jinja/issues/2069
+        ast = env.parse(
+            "{% if control == 'something' %}{% set output = 1 %}"
+            "{% elif control == 'something else' %}{% set output = 2 %}"
+            "{% else %}{% set output = 3 %}{% endif %}{{ output }}"
+        )
+        assert meta.find_undeclared_variables(ast) == {"control"}
+
+    def test_find_undeclared_variables_if_else_set(self, env):
+        ast = env.parse(
+            "{% if c %}{% set x = 1 %}{% else %}{% set x = 2 %}{% endif %}{{ x }}"
+        )
+        assert meta.find_undeclared_variables(ast) == {"c"}
+
+    def test_find_undeclared_variables_if_set_in_some_branches(self, env):
+        # Not every path assigns, so the name can still come from the
+        # context. These should keep reporting it.
+        ast = env.parse("{% if c %}{% set x = 1 %}{% endif %}{{ x }}")
+        assert meta.find_undeclared_variables(ast) == {"c", "x"}
+
+        ast = env.parse(
+            "{% if c %}{% set x = 1 %}{% elif d %}{% set x = 2 %}{% endif %}{{ x }}"
+        )
+        assert meta.find_undeclared_variables(ast) == {"c", "d", "x"}
+
     def test_find_refererenced_templates(self, env):
         ast = env.parse('{% extends "layout.html" %}{% include helper %}')
         i = meta.find_referenced_templates(ast)

@@ -1,0 +1,64 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.14.3, pytest-9.2.0, pluggy-1.7.0 -- /Users/rushalidhar/jinja-hw3/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /Users/rushalidhar/jinja-hw3
+configfile: pyproject.toml
+collecting ... collected 37 items / 33 deselected / 4 selected
+
+tests/test_api.py::TestMeta::test_find_undeclared_variables PASSED       [ 25%]
+tests/test_api.py::TestMeta::test_find_undeclared_variables_if_set_in_all_branches FAILED [ 50%]
+tests/test_api.py::TestMeta::test_find_undeclared_variables_if_else_set FAILED [ 75%]
+tests/test_api.py::TestMeta::test_find_undeclared_variables_if_set_in_some_branches PASSED [100%]
+
+=================================== FAILURES ===================================
+________ TestMeta.test_find_undeclared_variables_if_set_in_all_branches ________
+
+self = <test_api.TestMeta object at 0x1091c0a50>
+env = <jinja2.environment.Environment object at 0x1091c1450>
+
+    def test_find_undeclared_variables_if_set_in_all_branches(self, env):
+        # https://github.com/pallets/jinja/issues/2069
+        ast = env.parse(
+            "{% if control == 'something' %}{% set output = 1 %}"
+            "{% elif control == 'something else' %}{% set output = 2 %}"
+            "{% else %}{% set output = 3 %}{% endif %}{{ output }}"
+        )
+>       assert meta.find_undeclared_variables(ast) == {"control"}
+E       AssertionError: assert {'control', 'output'} == {'control'}
+E         
+E         Extra items in the left set:
+E         'output'
+E         
+E         Full diff: (-: missing in left side, +: extra in left side)
+E           {
+E               'control',
+E         +     'output',
+E           }
+
+tests/test_api.py:189: AssertionError
+_____________ TestMeta.test_find_undeclared_variables_if_else_set ______________
+
+self = <test_api.TestMeta object at 0x109189480>
+env = <jinja2.environment.Environment object at 0x1090dbd90>
+
+    def test_find_undeclared_variables_if_else_set(self, env):
+        ast = env.parse(
+            "{% if c %}{% set x = 1 %}{% else %}{% set x = 2 %}{% endif %}{{ x }}"
+        )
+>       assert meta.find_undeclared_variables(ast) == {"c"}
+E       AssertionError: assert {'c', 'x'} == {'c'}
+E         
+E         Extra items in the left set:
+E         'x'
+E         
+E         Full diff: (-: missing in left side, +: extra in left side)
+E           {
+E               'c',
+E         +     'x',
+E           }
+
+tests/test_api.py:195: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_api.py::TestMeta::test_find_undeclared_variables_if_set_in_all_branches
+FAILED tests/test_api.py::TestMeta::test_find_undeclared_variables_if_else_set
+================== 2 failed, 2 passed, 33 deselected in 0.04s ==================
